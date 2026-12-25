@@ -1,0 +1,55 @@
+name: J2 Core Kernel Build
+
+'on':
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Download kernel source
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential bc bison flex \
+            libssl-dev libelf-dev python3 git wget
+
+      - name: Download GCC 4.9
+        run: |
+          git clone --depth 1 \
+            https://github.com/KudProject/aarch64-linux-android-4.9.git gcc49
+          test -x gcc49/bin/aarch64-linux-android-gcc
+
+      - name: Configure kernel
+        run: |
+          export ANDROID_MAJOR_VERSION=8
+          make ARCH=arm64 \
+            CROSS_COMPILE="$GITHUB_WORKSPACE/gcc49/bin/aarch64-linux-android-" \
+            HOSTCC=gcc HOSTCFLAGS="-fcommon" \
+            j2corelte_01_defconfig
+
+      - name: Compile kernel
+        run: |
+          export ANDROID_MAJOR_VERSION=8
+          make -j2 ARCH=arm64 \
+            CROSS_COMPILE="$GITHUB_WORKSPACE/gcc49/bin/aarch64-linux-android-" \
+            HOSTCC=gcc HOSTCFLAGS="-fcommon" \
+            Image dtbs
+
+      - name: Upload output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: j2core-kernel-output
+          path: |
+            arch/arm64/boot/Image
+            arch/arm64/boot/dts/**/*.dtb
+          if-no-files-found: warn
